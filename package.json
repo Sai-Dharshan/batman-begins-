@@ -1,0 +1,17 @@
+{
+  "name": "batman-rises",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dark-mode extension for Chrome and Firefox",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "zip": "node scripts/build.js --zip",
+    "test": "node scripts/build.js && node --test --test-concurrency=3 \"tests/*.test.js\"",
+    "lint:firefox": "node scripts/build.js && web-ext lint --source-dir dist/firefox",
+    "run:firefox": "node scripts/build.js && web-ext run --source-dir dist/firefox"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0",
+    "web-ext": "10.10.0"
+  }
+}

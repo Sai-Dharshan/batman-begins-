@@ -1,0 +1,57 @@
+{
+  "manifest_version": 3,
+  "name": "__NAME__",
+  "version": "__VERSION__",
+  "description": "__DESCRIPTION__",
+  "author": "__AUTHOR__",
+  "icons": {
+    "16": "icons/16.png",
+    "32": "icons/32.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "action": {
+    "default_popup": "popup/popup.html",
+    "default_title": "__NAME__",
+    "default_icon": {
+      "16": "icons/16.png",
+      "32": "icons/32.png"
+    }
+  },
+  "options_ui": {
+    "page": "settings/settings.html",
+    "open_in_tab": true
+  },
+  "permissions": [
+    "storage",
+    "scripting",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "scripts": [
+      "colour.js",
+      "themes.js",
+      "shared.js",
+      "background.js"
+    ]
+  },
+  "content_scripts": [],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "__FIREFOX_ID__",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": {
+        "required": [
+          "none"
+        ]
+      }
+    },
+    "gecko_android": {
+      "strict_min_version": "142.0"
+    }
+  }
+}

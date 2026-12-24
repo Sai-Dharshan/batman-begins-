@@ -1,0 +1,7 @@
+{
+  "name": "batman rises!",
+  "version": "1.0.0",
+  "author": "Sai Dharshan",
+  "description": "Dark mode that changes as little as possible: uses the site's own dark mode, or converts only the light parts.",
+  "firefoxId": "@batman-rises"
+}

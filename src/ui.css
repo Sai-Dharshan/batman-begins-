@@ -1,0 +1,34 @@
+/* Shared by the popup and settings. Colours come from the selected theme (see ui.js). */
+:root {
+  --bg: #181818;
+  --raised: #232323;
+  --text: #e4e4e4;
+  --muted: #a6a6a6;
+  --lines: #404040;
+  --accent: #6ea8fe;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); }
+body { font: 14px/1.45 system-ui, sans-serif; }
+h1, h2, h3, p, fieldset { margin: 0; padding: 0; border: 0; font: inherit; }
+button, input { font: inherit; color: inherit; }
+:focus-visible, .segments input:focus-visible + span, .swatches input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+[hidden] { display: none !important; }
+
+.button {
+  background: var(--raised); border: 1px solid var(--lines); border-radius: 8px;
+  padding: 8px 14px; cursor: pointer;
+}
+.button:hover { border-color: var(--muted); }
+
+.segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; background: var(--raised); border-radius: 10px; }
+.segments label { position: relative; cursor: pointer; }
+.segments input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.segments span { display: block; padding: 7px 0; text-align: center; border-radius: 7px; color: var(--muted); }
+.segments label:hover span { color: var(--text); }
+.segments input:checked + span { background: var(--text); color: var(--bg); font-weight: 600; }
