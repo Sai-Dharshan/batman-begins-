@@ -2,20 +2,68 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>__NAME__</title>
+    <meta name="viewport" content="width=device-width" />
+    <title>Settings – __NAME__</title>
     <link rel="stylesheet" href="../ui.css" />
-    <link rel="stylesheet" href="popup.css" />
+    <link rel="stylesheet" href="settings.css" />
   </head>
   <body>
-    <main>
+    <header>
       <h1>__NAME__</h1>
-      <fieldset class="segments" id="mode">
-        <legend class="sr-only">Dark mode</legend>
-        <label><input type="radio" name="mode" value="off" /><span>Off</span></label>
-        <label><input type="radio" name="mode" value="on" /><span>On</span></label>
-      </fieldset>
+      <nav aria-label="Settings">
+        <a href="#whitelist">Whitelisted sites</a>
+        <a href="#hours">Auto hours</a>
+        <a href="#colours">Colours</a>
+      </nav>
+    </header>
+    <main>
+      <section id="whitelist" aria-labelledby="count">
+        <h2 id="count" tabindex="-1"></h2>
+        <p class="note">These sites are left exactly as they are. An entry also covers its subdomains.</p>
+        <form id="add">
+          <label for="new-site">Add a site</label>
+          <div class="line">
+            <input id="new-site" type="text" placeholder="example.com" autocomplete="off" spellcheck="false" aria-describedby="add-problem" />
+            <button class="button">Add</button>
+          </div>
+          <p id="add-problem" class="problem" role="alert"></p>
+        </form>
+        <ul id="sites" aria-labelledby="count" tabindex="0"></ul>
+      </section>
+
+      <section id="hours" aria-labelledby="hours-title" hidden>
+        <h2 id="hours-title" tabindex="-1">Auto hours</h2>
+        <p class="note">When the mode is Auto, dark mode runs between these times. The range can cross midnight.</p>
+        <div class="line">
+          <label>From <input type="time" id="start" required /></label>
+          <label>To <input type="time" id="end" required /></label>
+        </div>
+        <p class="note" id="hours-note" role="status"></p>
+      </section>
+
+      <section id="colours" aria-labelledby="colours-title" hidden>
+        <h2 id="colours-title" tabindex="-1">Colours</h2>
+        <p class="note">Used on converted pages. A site using its own dark mode keeps its own colours.</p>
+        <fieldset class="swatches" id="themes"><legend>Theme</legend></fieldset>
+
+        <h3>Custom theme</h3>
+        <div class="line">
+          <label>Background <input type="color" id="custom-background" aria-describedby="custom-problem" /></label>
+          <label>Text <input type="color" id="custom-text" aria-describedby="custom-problem" /></label>
+        </div>
+        <p id="custom-problem" class="problem" role="alert"></p>
+
+        <h3>Lines and scrollbars</h3>
+        <div class="line">
+          <label>Colour <input type="color" id="lines" /></label>
+          <button class="button" id="lines-reset">Reset to theme default</button>
+        </div>
+      </section>
     </main>
+    <script src="../colour.js"></script>
+    <script src="../themes.js"></script>
     <script src="../shared.js"></script>
-    <script src="popup.js"></script>
+    <script src="../ui.js"></script>
+    <script src="settings.js"></script>
   </body>
 </html>

@@ -1,3 +1,8 @@
-body { width: 300px; }
+body { width: 320px; }
 main { display: grid; gap: 14px; padding: 16px; }
 h1 { font-size: 16px; font-weight: 650; }
+#reload { color: var(--muted); }
+#again { margin-top: 8px; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-block: 1px solid var(--lines); }
+.row > div { min-width: 0; }
+#host { color: var(--muted); overflow-wrap: anywhere; }

@@ -12,10 +12,28 @@
       <fieldset class="segments" id="mode">
         <legend class="sr-only">Dark mode</legend>
         <label><input type="radio" name="mode" value="off" /><span>Off</span></label>
+        <label><input type="radio" name="mode" value="auto" /><span>Auto</span></label>
         <label><input type="radio" name="mode" value="on" /><span>On</span></label>
       </fieldset>
+      <div>
+        <p id="status" role="status"></p>
+        <p id="reload" hidden>Reload to finish</p>
+        <button class="button" id="again" hidden>Turn dark mode back on</button>
+      </div>
+      <fieldset class="swatches" id="themes"><legend class="sr-only">Theme for converted pages</legend></fieldset>
+      <div class="row" id="site">
+        <div>
+          <label for="whitelist">Whitelist this site?</label>
+          <p id="host"></p>
+        </div>
+        <span class="switch"><input type="checkbox" role="switch" id="whitelist" aria-describedby="host" /><span></span></span>
+      </div>
+      <button class="button" id="settings">Settings</button>
     </main>
+    <script src="../colour.js"></script>
+    <script src="../themes.js"></script>
     <script src="../shared.js"></script>
+    <script src="../ui.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

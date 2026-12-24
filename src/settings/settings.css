@@ -1,0 +1,30 @@
+body { max-width: 720px; margin: 0 auto; padding: 32px 20px 64px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px 24px; margin-bottom: 32px; border-bottom: 1px solid var(--lines); }
+h1 { font-size: 18px; font-weight: 650; }
+nav { display: flex; gap: 4px; }
+nav a { padding: 10px 12px; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; }
+nav a:hover { color: var(--text); }
+nav a[aria-current] { color: var(--text); border-color: var(--text); }
+h2 { font-size: 22px; font-weight: 650; margin-bottom: 6px; }
+h2:focus { outline: none; }
+h3, legend { font-weight: 600; margin: 28px 0 10px; }
+legend { margin-top: 20px; }
+.note { color: var(--muted); max-width: 60ch; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.problem { min-height: 1.45em; margin-top: 6px; max-width: 60ch; }
+.problem:not(:empty)::before { content: '! '; font-weight: 700; }
+form { margin: 24px 0 8px; }
+form label { display: block; margin-bottom: 6px; }
+input[type='text'], input[type='time'] { background: var(--raised); border: 1px solid var(--lines); border-radius: 8px; padding: 8px 12px; }
+input[type='text'] { flex: 1; min-width: 200px; }
+input[type='text']::placeholder { color: var(--muted); }
+input[type='color'] { width: 52px; height: 34px; padding: 3px; margin-left: 8px; background: var(--raised); border: 1px solid var(--lines); border-radius: 8px; vertical-align: middle; cursor: pointer; }
+input[type='time'] { margin-left: 8px; }
+#hours .line { margin: 20px 0 12px; }
+ul { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow-y: auto; border: 1px solid var(--lines); border-radius: 10px; scrollbar-color: var(--muted) var(--raised); }
+ul:empty { display: none; }
+li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px 6px 14px; overflow-wrap: anywhere; }
+li + li { border-top: 1px solid var(--lines); }
+li button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+li button:hover { background: var(--raised); color: var(--text); }
+.swatches { grid-template-columns: repeat(6, 64px); }
