@@ -121,3 +121,10 @@ test('already dark: nothing is touched when the system is dark', async () => {
   assert.equal(await page.locator('[data-br],[data-br-style]').count(), 0);
   await page.emulateMedia({ colorScheme: 'light' });
 });
+
+test('a few unreadable coloured labels do not sink a good dark mode', async () => {
+  await page.goto(h.url('chips.html'));
+  await settle('native');
+  assert.equal(await bg(), 'rgb(16, 20, 24)');
+  assert.equal(await page.evaluate(() => document.documentElement.className), 'skin-theme-clientpref-night');
+});

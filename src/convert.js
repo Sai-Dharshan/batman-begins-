@@ -414,7 +414,9 @@
     if (root) ctx.level = 'background';
     else if (!p.conv) ctx.level = w * h >= innerWidth * innerHeight * 0.45 ? 'background' : 'raised';
     else if (difference(vis, p.orig) >= 0.8) ctx.level = p.level === 'raised' ? 'background' : 'raised';
-    let target = ctx.level === 'raised' ? pal.raised : pal.background;
+    // A wrapper that fills the window is the page itself, not a card on it.
+    if (!pseudo && ctx.level === 'raised' && w >= innerWidth * 0.95 && h >= innerHeight * 0.9) ctx.level = 'background';
+    const target = ctx.level === 'raised' ? pal.raised : pal.background;
     const alpha = !root && !m.gradient && isLight({ ...colour, a: 1 }) ? colour.a : 1;
     Object.assign(ctx, { orig: vis, now: blend({ ...target, a: alpha }, p.now), conv: true, img: false });
     if (!p.conv) out.zone = '1';

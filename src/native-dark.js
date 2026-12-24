@@ -45,6 +45,7 @@
   function tokensIn(selector) {
     const first = selector.trim().replace(/^(?::(?:is|where)\()+/, '').replace(/:not\([^)]*\)/g, '').split(/[\s>+~,)]/)[0];
     const rootNamed = /^(?:html|body|:root)/.test(first);
+    if (!rootNamed && !/^[.[]/.test(first)) return null; // td.dark is a cell, not the page
     const tokens = [];
     for (const [, name] of first.matchAll(/\.((?:[\w-]|\\.)+)/g)) {
       if (name.includes('\\')) return null;
@@ -233,6 +234,7 @@
 
     let good = 0;
     let texts = 0;
+    let letters = 0;
     let steps = 0;
     const walker = document.createTreeWalker(document.body ?? document.documentElement, NodeFilter.SHOW_TEXT);
     while (texts < 250 && steps++ < 5000 && walker.nextNode()) {
@@ -248,9 +250,12 @@
       const bg = backgroundOf(el, cache);
       if (!bg) continue;
       texts++;
-      if (contrast(blend(colour, bg), bg) >= 4.5) good++;
+      // By length, so a few coloured one-letter badges don't outweigh the article.
+      const length = Math.min(node.data.trim().length, 500);
+      letters += length;
+      if (contrast(blend(colour, bg), bg) >= 4.5) good += length;
     }
-    return { dark: dark / known >= DARK_AREA, share: dark / known, readable: !texts || good / texts >= READABLE };
+    return { dark: dark / known >= DARK_AREA, share: dark / known, readable: !letters || good / letters >= READABLE };
   }
 
   // ---------- turn on and undo ----------

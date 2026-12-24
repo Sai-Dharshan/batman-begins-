@@ -77,3 +77,27 @@ test('theme changes reach open tabs, and Off removes every trace', async () => {
   assert.equal(await page.content(), original);
   await h.set({ mode: 'on' });
 });
+
+test('rating table: grey lines, rank colours kept, first letter readable, no hover box', async () => {
+  await go('judge.html');
+  assert.equal(await hex('#cell', 'borderTopColor'), '#404040');
+  assert.equal(await hex('#topic', 'borderTopColor'), '#404040');
+  assert.ok(C.lightness(C.parse(await style('#first', 'color'))) > 85);
+  const hue = (c) => (C.oklch(C.parse(c)).h * 180) / Math.PI;
+  for (const [id, was] of Object.entries({ legend: '#ff0000', red: '#ff0000', violet: '#aa00aa', blue: '#0000ff', cyan: '#03a89e', green: '#008000' })) {
+    const now = await style(`#${id}`, 'color');
+    const turn = Math.abs(hue(now) - hue(was));
+    assert.ok(Math.min(turn, 360 - turn) < 12, `${id}: ${now}`);
+    const behind = await page.$eval(`#${id}`, (el) => {
+      while (getComputedStyle(el).backgroundColor === 'rgba(0, 0, 0, 0)') el = el.parentElement;
+      return getComputedStyle(el).backgroundColor;
+    });
+    assert.ok(C.contrast(C.parse(now), C.parse(behind)) >= 4.5, `${id}: ${now} on ${behind}`);
+  }
+  const before = await style('#topic', 'backgroundColor');
+  await page.hover('#title');
+  await page.waitForTimeout(100);
+  assert.equal(await style('#title', 'backgroundColor'), 'rgba(0, 0, 0, 0)');
+  assert.equal(await style('#topic', 'backgroundColor'), before);
+  assert.equal(await hex('#title', 'textDecorationColor'), '#6ea8fe');
+});
