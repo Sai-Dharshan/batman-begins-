@@ -39,7 +39,25 @@
       "background.js"
     ]
   },
-  "content_scripts": [],
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "colour.js",
+        "themes.js",
+        "shared.js",
+        "sheets.js",
+        "convert.js",
+        "content.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
+    }
+  ],
   "browser_specific_settings": {
     "gecko": {
       "id": "__FIREFOX_ID__",
