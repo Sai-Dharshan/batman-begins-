@@ -50,7 +50,7 @@
         "themes.js",
         "shared.js",
         "sheets.js",
-        "convert.js",
+        "convert.js", "native-dark.js",
         "content.js"
       ],
       "run_at": "document_start",

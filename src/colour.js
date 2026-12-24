@@ -170,5 +170,13 @@
     return { r: 255, g: 255, b: 255, a: 1 };
   };
 
-  BR.colour = { parse, luminance, lightness, contrast, mix, blend, chroma, oklch, difference, css, lighten, round };
+  // Average colour of a gradient's stops, painted over `under`.
+  function gradientColour(image, under) {
+    const stops = image.match(/(?:rgba?|color|oklch|oklab|lab|lch|hsla?)\([^()]*\)|#[\da-f]{3,8}\b/gi)?.map(parse).filter(Boolean);
+    if (!stops?.length) return null;
+    const sum = stops.map((s) => blend(s, under)).reduce((a, c) => ({ r: a.r + c.r, g: a.g + c.g, b: a.b + c.b }));
+    return { r: sum.r / stops.length, g: sum.g / stops.length, b: sum.b / stops.length, a: Math.max(...stops.map((s) => s.a)) };
+  }
+
+  BR.colour = { gradientColour, parse, luminance, lightness, contrast, mix, blend, chroma, oklch, difference, css, lighten, round };
 })();

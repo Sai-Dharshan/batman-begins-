@@ -11,7 +11,7 @@
 //   touched           true if an ancestor's text colour was overridden
 (() => {
   const BR = (globalThis.BR ??= {});
-  const { parse, lightness, contrast, blend, chroma, oklch, difference, css, lighten } = BR.colour;
+  const { parse, lightness, contrast, blend, chroma, oklch, difference, css, lighten, gradientColour } = BR.colour;
 
   // Starting values, tuned on the test pages.
   const LIGHT = 55; // L* above this is a light background
@@ -299,13 +299,6 @@
 
   // ---------- measuring ----------
 
-  function gradientColour(image, under) {
-    const stops = image.match(/(?:rgba?|color|oklch|oklab|lab|lch|hsla?)\([^()]*\)|#[\da-f]{3,8}\b/gi)?.map(parse).filter(Boolean);
-    if (!stops?.length) return null;
-    const sum = stops.map((s) => blend(s, under)).reduce((a, c) => ({ r: a.r + c.r, g: a.g + c.g, b: a.b + c.b }));
-    return { r: sum.r / stops.length, g: sum.g / stops.length, b: sum.b / stops.length, a: Math.max(...stops.map((s) => s.a)) };
-  }
-
   // Raw computed values for an element or one of its pseudo-elements.
   function measure(el, p, pseudo) {
     const s = getComputedStyle(el, pseudo);
@@ -457,7 +450,10 @@
       if (triangle) to = isLight(seen) ? pal.raised : null;
       else if (difference(seen, ctx.orig) < 2 || (difference(seen, p.orig) < 2 && !m.bg.a)) to = ctx.now; // couldn't be seen before either
       else if (lineColour(seen)) to = pal.lines;
-      if (to) sides.push([side, css(to)]);
+      if (!to) continue;
+      sides.push([side, css(to)]);
+      // Bevelled styles paint two edges in a lighter shade of the colour.
+      if (/inset|outset|groove|ridge/.test(style)) out.css[`border-${side.toLowerCase()}-style`] = 'solid';
     }
     if (sides.length === 4 && sides.every(([, c]) => c === sides[0][1])) out.css['border-color'] = sides[0][1];
     else for (const [side, c] of sides) out.css[`border-${side.toLowerCase()}-color`] = c;

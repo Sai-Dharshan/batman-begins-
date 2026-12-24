@@ -13,7 +13,7 @@ function serve() {
     const type = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' }[path.extname(file)];
     const headers = { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store' };
     if (searchParams.has('csp')) headers['content-security-policy'] = "style-src 'self'";
-    setTimeout(() => res.writeHead(200, headers).end(fs.readFileSync(file)), Number(searchParams.get('delay') ?? 0));
+    setTimeout(() => res.writeHead(200, headers).end(fs.readFileSync(file, 'utf8').replaceAll('PORT', String(req.socket.localPort))), Number(searchParams.get('delay') ?? 0));
   });
   return new Promise((done) => server.listen(0, () => done(server)));
 }
@@ -36,12 +36,14 @@ async function open(options = {}) {
       ],
       ...options,
     });
-  const h = { port, url: (page, host = 'site.test') => `http://${host}:${port}/${page}` };
+  const h = { port, url: (page, host = `${page.split('.')[0]}.test`) => `http://${host}:${port}/${page}` };
   const attach = async () => {
     h.context = await launch();
     h.context.setDefaultTimeout(5000);
     h.worker = h.context.serviceWorkers()[0] ?? (await h.context.waitForEvent('serviceworker'));
     h.id = new URL(h.worker.url()).host;
+    // page.js is registered just after install; later page loads always have it.
+    for (let i = 0; i < 50 && !(await h.worker.evaluate(async () => (await chrome.scripting.getRegisteredContentScripts()).length)); i++) await new Promise((r) => setTimeout(r, 40));
   };
   await attach();
   h.restart = async () => {
@@ -57,8 +59,13 @@ async function open(options = {}) {
     await h.worker.evaluate(() => chrome.storage.local.clear());
     await new Promise((r) => setTimeout(r, 150));
   };
-  h.popup = async () => {
+  // The popup opened in a tab, told that `target` is the page it belongs to.
+  h.popup = async (target) => {
     const page = await h.context.newPage();
+    if (target) await page.addInitScript((url) => {
+      const query = chrome.tabs.query.bind(chrome.tabs);
+      chrome.tabs.query = async () => (await query({})).filter((t) => t.url === url);
+    }, target.url());
     await page.goto(`chrome-extension://${h.id}/popup/popup.html`);
     return page;
   };
