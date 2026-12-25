@@ -23,7 +23,7 @@
   const HOVER_BLUE = '#6ea8fe';
   const FRAME_BUDGET = 12; // ms of work per frame after the first pass
 
-  const ATTR = { self: 'data-br', before: 'data-br-b', after: 'data-br-a', zone: 'data-br-c', link: 'data-br-l' };
+  const ATTR = { self: 'data-br', before: 'data-br-b', after: 'data-br-a', letter: 'data-br-f', zone: 'data-br-c', link: 'data-br-l' };
   const ALL_ATTRS = Object.values(ATTR);
   const MEDIA = new Set(['IMG', 'VIDEO', 'CANVAS', 'PICTURE', 'IFRAME', 'EMBED', 'OBJECT', 'AUDIO', 'FRAME', 'FRAMESET']);
   const SKIP = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TITLE', 'HEAD', 'TEMPLATE', 'NOSCRIPT', 'BR', 'WBR', 'PARAM', 'SOURCE', 'TRACK', 'BASE']);
@@ -93,7 +93,7 @@
     if (id === undefined) {
       id = String(ruleIds.size);
       ruleIds.set(key, id);
-      const pseudo = target === 'before' ? '::before' : target === 'after' ? '::after' : '';
+      const pseudo = target === 'before' ? '::before' : target === 'after' ? '::after' : target === 'letter' ? '::first-letter' : '';
       const rules = [`[${ATTR[target]}="${id}"]${strength(4)}${pseudo}{${body}}`];
       if (target === 'self' && 'background-color' in decls) rules.push(`[${ATTR.self}="${id}"]${strength(4)}::placeholder{color:${css(pal.muted)}!important}`);
       ruleList.push(...rules);
@@ -130,20 +130,22 @@
     return found ? resolve(value.replace(m[0], found), depth + 1) : null;
   }
 
-  // Find the site's hover and focus rules, and which elements can have ::before/::after.
+  // Find the site's hover and focus rules, and which elements can have
+  // ::before, ::after or ::first-letter.
   function scan(root, info) {
     const before = [];
     const after = [];
+    const letter = [];
     const hover = [];
     info.unreadable = false;
     info.hoverShadow = false;
     const visit = (selectorText, style) => {
       const interactive = /:(hover|focus|active)/.test(selectorText);
-      if (!interactive && !/:(before|after)/.test(selectorText)) return;
+      if (!interactive && !/:(before|after|first-letter)/.test(selectorText)) return;
       for (const selector of splitSelectors(selectorText)) {
-        const pseudo = /::?(before|after)\s*$/.exec(selector);
+        const pseudo = /::?(before|after|first-letter)\s*$/.exec(selector);
         const plain = pseudo ? selector.slice(0, pseudo.index) || '*' : selector;
-        if (pseudo) (pseudo[1] === 'before' ? before : after).push(strip(plain).replace(/([>+~\s])$/, '$1*') || '*');
+        if (pseudo) ({ before, after, 'first-letter': letter })[pseudo[1]].push(strip(plain).replace(/([>+~\s])$/, '$1*') || '*');
         if (!/:(hover|focus|active)/.test(plain) || hover.length > 1500) continue;
         const bg = style.backgroundColor || style.background;
         const image = style.backgroundImage || '';
@@ -177,6 +179,7 @@
     };
     info.before = info.unreadable ? '*' : valid(before);
     info.after = info.unreadable ? '*' : valid(after);
+    info.letter = info.unreadable ? '*' : valid(letter);
     info.hover = hover;
   }
 
@@ -346,20 +349,79 @@
     return C <= 0.06 || (lightness(c) > 80 && C < 0.1);
   };
 
+  // ---------- wallpaper ----------
+
+  const isTiled = (s) => s.backgroundRepeat.split(',').some((v) => /^\s*(?:repeat|round|space)/.test(v));
+  const isCovering = (s) => /cover|contain|100%/.test(s.backgroundSize) || /^repeat(?: repeat)?$/.test(s.backgroundRepeat);
+  const wallpapers = new WeakMap(); // element -> { image, light }
+  let undecided = new Set(); // wallpapers with no text on them yet
+
+  // A picture behind the whole page, rather than one that is part of the content.
+  function isWallpaper(el, m, pseudo) {
+    if (!m.hasImage) return false;
+    if (!pseudo && (el === document.documentElement || el === document.body)) return isTiled(m.s) || isCovering(m.s);
+    const { w, h } = sizeOf(el, m, pseudo);
+    return isTiled(m.s) && w >= innerWidth * 0.95 && h >= innerHeight * 0.9;
+  }
+
+  // We can't see the picture's colours without downloading it again, but the text
+  // placed straight on it tells: dark text means a light wallpaper.
+  function isLightWallpaper(el, m) {
+    const known = wallpapers.get(el);
+    if (known?.image === m.image) return known.light;
+    const top = /\S/.test(el.textContent) ? el : document.body;
+    const walker = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
+    let [dark, all, steps] = [0, 0, 0];
+    while (all < 1500 && steps++ < 3000 && walker.nextNode()) {
+      const { data, parentElement: holder } = walker.currentNode;
+      const length = Math.min(data.trim().length, 200);
+      if (!length || SKIP.has(holder.tagName) || !holder.getClientRects().length) continue;
+      let direct = true;
+      for (let e = holder; e && e !== top && direct; e = e.parentElement) {
+        const s = getComputedStyle(e);
+        direct = !(parse(s.backgroundColor)?.a > 0.3) && s.backgroundImage === 'none';
+      }
+      if (!direct) continue;
+      const colour = records.get(holder)?.ctx.origText ?? parse(getComputedStyle(holder).color);
+      if (!colour?.a) continue;
+      all += length;
+      if (lightness(colour) < 60) dark += length;
+    }
+    if (!all) {
+      undecided.add(el);
+      return false;
+    }
+    undecided.delete(el);
+    const light = dark * 2 > all;
+    wallpapers.set(el, { image: m.image, light });
+    return light;
+  }
+
   function decideBackground(el, m, p, pseudo, out) {
     const ctx = { ...p };
     const { s } = m;
     if (p.keep) return ctx;
 
     const root = el === document.documentElement && !pseudo;
-    const covering = m.hasImage && (/cover|contain|100%/.test(s.backgroundSize) || s.backgroundRepeat === 'repeat' || s.backgroundRepeat === 'repeat repeat');
-    if (covering) {
+    const wallpaper = isWallpaper(el, m, pseudo) && isLightWallpaper(el, m);
+    // The body's wallpaper is painted across the whole window only while <html> has
+    // no background, so when it stays, <html> must stay as it is too.
+    let bodyStays = false;
+    if (root && !m.bg.a && m.image === 'none' && document.body) {
+      const b = measure(document.body, p);
+      bodyStays = b.hasImage && isCovering(b.s) && !isLightWallpaper(document.body, b);
+    }
+    if (bodyStays || (m.hasImage && isCovering(s) && !wallpaper)) {
       Object.assign(ctx, { img: true, conv: false });
       if (p.conv) out.zone = '0';
       return ctx;
     }
 
     let colour = m.bg;
+    if (wallpaper) {
+      out.css['background-image'] = 'none';
+      if (!colour.a || !isLight(blend(colour, p.orig))) colour = WHITE;
+    }
     if (m.gradient && s.backgroundClip !== 'text' && s.webkitBackgroundClip !== 'text') {
       const under = blend(m.bg, p.orig);
       colour = gradientColour(m.image, under) ?? colour;
@@ -528,7 +590,7 @@
   }
 
   function decide(el, p) {
-    const out = { css: {}, before: {}, after: {}, zone: null, link: false };
+    const out = { css: {}, before: {}, after: {}, letter: {}, zone: null, link: false };
     if (MEDIA.has(el.tagName)) return { out, ctx: p, stop: true };
     if (el.namespaceURI === 'http://www.w3.org/2000/svg') return decideSvg(el, p, out);
     const m = measure(el, p);
@@ -562,6 +624,13 @@
         decideLines(el, pm, ctx, pc, po);
         if (/[^"'\s]/.test(pm.s.content)) decideText(el, pm, ctx, pc, po, true, false);
         out[which] = po.css;
+      }
+      if (info && el.matches(info.letter)) {
+        const c = parse(getComputedStyle(el, '::first-letter').color);
+        if (c?.a && !(info.unreadable && same(c, parse(m.s.color)))) {
+          const to = readable(c, ctx.orig, ctx.now);
+          if (!same(to, c)) out.letter = { color: css(to) };
+        }
       }
     }
     return { out, ctx };
@@ -665,6 +734,37 @@
     el.addEventListener('focusout', settle);
   }
 
+  // The site's inline `!important` beats any stylesheet, so those few properties
+  // are replaced inline, and put back whenever we take our marks off.
+  const forced = new Map(); // element -> { before, after, props }
+  function force(el, decls) {
+    if (!el.style?.length) return;
+    const props = Object.keys(decls).filter((k) => el.style.getPropertyPriority(k) === 'important');
+    if (!props.length) return;
+    const entry = { before: el.getAttribute('style'), props: props.map((k) => [k, el.style.getPropertyValue(k)]) };
+    for (const k of props) el.style.setProperty(k, decls[k], 'important');
+    entry.after = el.getAttribute('style');
+    entry.ours = props.map((k) => el.style.getPropertyValue(k));
+    forced.set(el, entry);
+  }
+  function unforce(el) {
+    const entry = forced.get(el);
+    if (!entry) return;
+    forced.delete(el);
+    if (el.getAttribute('style') === entry.after) return el.setAttribute('style', entry.before);
+    // The site has edited its inline style since, so only undo what is still ours.
+    entry.props.forEach(([k, value], i) => {
+      if (el.style.getPropertyValue(k) === entry.ours[i]) el.style.setProperty(k, value, 'important');
+    });
+  }
+  // Don't react to the inline edits we just made ourselves.
+  function ignoreOwnEdits(elements) {
+    for (const [root, info] of roots) {
+      const rest = info.observer.takeRecords().filter((r) => !(r.attributeName === 'style' && elements.has(r.target)));
+      if (rest.length) mutated(root, rest);
+    }
+  }
+
   let stamp = 0;
   // Works through elements in chunks: remove our marks, measure all, then write all.
   function run(iterator, budget) {
@@ -690,8 +790,13 @@
         chunk.push(el);
       }
       if (chunk.length) {
+        const inline = new Set(chunk.filter((el) => forced.has(el)));
         quietly(() => {
-          for (const el of chunk) if (records.has(el)) for (const a of ALL_ATTRS) set(el, a, null);
+          for (const el of chunk) {
+            if (!records.has(el)) continue;
+            for (const a of ALL_ATTRS) set(el, a, null);
+            unforce(el);
+          }
         });
         const results = [];
         for (const el of chunk) {
@@ -708,10 +813,14 @@
             set(el, ATTR.self, ruleFor('self', out.css));
             set(el, ATTR.before, ruleFor('before', out.before));
             set(el, ATTR.after, ruleFor('after', out.after));
+            set(el, ATTR.letter, ruleFor('letter', out.letter));
+            force(el, out.css);
+            if (forced.has(el)) inline.add(el);
             set(el, ATTR.zone, out.zone);
             set(el, ATTR.link, out.link ? '' : null);
           }
         });
+        if (inline.size) ignoreOwnEdits(inline);
       }
       if (done) return true;
       if (performance.now() > stop) return false;
@@ -807,9 +916,11 @@
     if (sheets) sheetsChanged(root);
   }
 
-  // Custom elements can gain a shadow root without the page changing.
-  const lateShadows = () => {
+  // Things that can change without the page's own elements changing: custom elements
+  // gaining a shadow root, and wallpapers that had no text on them to judge by.
+  const lookAgain = () => {
     if (!on) return;
+    for (const el of undecided) queue(el);
     for (const el of document.querySelectorAll('*')) {
       const shadow = el.localName.includes('-') && (el.shadowRoot ?? shadowOf(el));
       if (shadow && !roots.has(shadow)) queue(el);
@@ -835,6 +946,7 @@
       inFrame = !!options.frame;
       onChange = options.onChange ?? (() => {});
       records = new WeakMap();
+      undecided = new Set();
       ruleIds = new Map();
       ruleList = [];
       roots = new Map();
@@ -853,7 +965,7 @@
       current = walk(document.documentElement);
       if (!run(current, options.budget ?? 150)) tick();
       else current = null;
-      timers = [500, 1500, 4000, 10000].map((ms) => setTimeout(lateShadows, ms));
+      timers = [500, 1500, 4000, 10000].map((ms) => setTimeout(lookAgain, ms));
     },
     // Whether anything light was found and converted.
     get changed() {
@@ -874,6 +986,7 @@
       sizes.disconnect();
       quietly(() => {
         for (const root of roots.keys()) BR.convert.clean(root);
+        for (const el of [...forced.keys()]) unforce(el);
       });
       for (const [root, info] of roots) dropRoot(root, info);
     },

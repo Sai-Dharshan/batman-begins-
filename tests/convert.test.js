@@ -101,3 +101,25 @@ test('rating table: grey lines, rank colours kept, first letter readable, no hov
   assert.equal(await style('#topic', 'backgroundColor'), before);
   assert.equal(await hex('#title', 'textDecorationColor'), '#6ea8fe');
 });
+
+test('light wallpaper behind the page goes dark, and black first letters stay readable however they are made', async () => {
+  const original = await without('snow.html', () => page.content());
+  await go('snow.html');
+  assert.equal(await style('body', 'backgroundImage'), 'none');
+  assert.equal(await hex('body', 'backgroundColor'), '#181818');
+  assert.equal(await hex('#text', 'color'), '#e4e4e4');
+  assert.equal(await hex('#box', 'borderTopColor'), '#404040');
+  for (const id of ['plain', 'strong', 'inline']) assert.equal(await hex(`#${id}`, 'color'), '#e4e4e4', id);
+  assert.equal(await hex('#pseudo', 'color', '::first-letter'), '#e4e4e4');
+  await h.set({ theme: 'navy' });
+  assert.equal(await hex('#inline', 'color'), '#e2e8f0');
+  await h.set({ theme: 'charcoal', mode: 'off' });
+  assert.equal(await page.content(), original);
+  await h.set({ mode: 'on' });
+});
+
+test('dark wallpaper is left alone', async () => {
+  const original = await without('starry.html', shot);
+  await go('starry.html');
+  assert.ok(original.equals(await shot()));
+});
