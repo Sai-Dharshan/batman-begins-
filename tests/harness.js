@@ -13,7 +13,16 @@ function serve() {
     const type = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' }[path.extname(file)];
     const headers = { 'content-type': `${type}; charset=utf-8`, 'cache-control': 'no-store' };
     if (searchParams.has('csp')) headers['content-security-policy'] = "style-src 'self'";
-    setTimeout(() => res.writeHead(200, headers).end(fs.readFileSync(file, 'utf8').replaceAll('PORT', String(req.socket.localPort))), Number(searchParams.get('delay') ?? 0));
+    const text = fs.readFileSync(file, 'utf8').replaceAll('PORT', String(req.socket.localPort));
+    setTimeout(async () => {
+      res.writeHead(200, headers);
+      // ?stream=200 sends the page in pieces, with a pause at every <!--chunk-->.
+      for (const piece of searchParams.has('stream') ? text.split('<!--chunk-->') : [text]) {
+        res.write(piece);
+        if (searchParams.has('stream')) await new Promise((r) => setTimeout(r, Number(searchParams.get('stream'))));
+      }
+      res.end();
+    }, Number(searchParams.get('delay') ?? 0));
   });
   return new Promise((done) => server.listen(0, () => done(server)));
 }
@@ -76,4 +85,4 @@ async function open(options = {}) {
   };
   return h;
 }
-module.exports = { open };
+module.exports = { open, serve };

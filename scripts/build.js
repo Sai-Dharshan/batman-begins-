@@ -5,6 +5,9 @@ const { execFileSync } = require('node:child_process');
 
 const root = path.join(__dirname, '..');
 const info = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf8'));
+require(path.join(root, 'src', 'colour.js'));
+require(path.join(root, 'src', 'themes.js'));
+const { THEMES, coverRules } = globalThis.BR;
 const tokens = {
   __NAME__: info.name,
   __VERSION__: info.version,
@@ -29,6 +32,13 @@ for (const browser of ['chrome', 'firefox']) {
   const out = path.join(root, 'dist', browser);
   fs.rmSync(out, { recursive: true, force: true });
   copy(path.join(root, 'src'), out);
+  // One ready-made copy of early.js per theme.
+  const early = fs.readFileSync(path.join(root, 'src', 'early.js'), 'utf8');
+  fs.rmSync(path.join(out, 'early.js'));
+  fs.mkdirSync(path.join(out, 'early'));
+  for (const [id, theme] of Object.entries(THEMES)) {
+    fs.writeFileSync(path.join(out, 'early', `${id}.js`), early.replace('__RULES__', () => JSON.stringify(coverRules(theme))));
+  }
   const manifest = JSON.parse(fill(fs.readFileSync(path.join(root, 'manifests', `${browser}.json`), 'utf8')));
   fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   if (process.argv.includes('--zip')) {

@@ -28,6 +28,24 @@ async function registerPageScript() {
   await api.scripting.registerContentScripts([script]);
 }
 
+// early.js, for the sites that were converted before, so they start out dark.
+const wasConverted = (entry) => entry?.result === 'converted' || entry?.result === 'failed';
+async function registerEarly() {
+  const all = await api.storage.local.get(null);
+  const settings = { ...BR.DEFAULTS, ...all };
+  const hosts = Object.keys(all)
+    .filter((k) => k.startsWith('seen:') && wasConverted(all[k]))
+    .sort((a, b) => all[b].at - all[a].at)
+    .slice(0, 500)
+    .map((k) => k.slice(5))
+    .filter((host) => BR.cleanHost(host) === host && !BR.coveredBy(settings.whitelist, host).length && !settings.lightChosen.includes(host));
+  if ((await api.scripting.getRegisteredContentScripts({ ids: ['early'] })).length) await api.scripting.unregisterContentScripts({ ids: ['early'] });
+  // A custom theme has no ready-made file. content.js covers the page instead.
+  if (!hosts.length || !BR.running(settings) || !BR.THEMES[settings.theme]) return;
+  const matches = hosts.flatMap((host) => [`*://${host}/*`, `*://www.${host}/*`]);
+  await api.scripting.registerContentScripts([{ id: 'early', js: [`early/${settings.theme}.js`], matches, runAt: 'document_start', persistAcrossSessions: true }]);
+}
+
 async function setAlarm() {
   const { mode, autoStart, autoEnd } = await BR.getSettings();
   await api.alarms.clear('auto');
@@ -39,7 +57,8 @@ const tellTabs = async (message) => {
 };
 
 let queue = Promise.resolve();
-const sync = () => (queue = queue.then(registerPageScript).then(setAlarm).catch((error) => console.error(error)));
+const syncEarly = () => (queue = queue.then(registerEarly).catch((error) => console.error(error)));
+const sync = () => (queue = queue.then(registerPageScript).then(registerEarly).then(setAlarm).catch((error) => console.error(error)));
 
 api.runtime.onInstalled.addListener(async () => {
   sync();
@@ -57,7 +76,9 @@ api.runtime.onStartup.addListener(async () => {
   api.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('seen:') && all[k].at < old));
 });
 api.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && ['mode', 'autoStart', 'autoEnd', 'whitelist', 'lightChosen'].some((k) => k in changes)) sync();
+  if (area !== 'local') return;
+  if (['mode', 'autoStart', 'autoEnd', 'whitelist', 'lightChosen'].some((k) => k in changes)) sync();
+  else if ('theme' in changes || Object.entries(changes).some(([k, c]) => k.startsWith('seen:') && wasConverted(c.oldValue) !== wasConverted(c.newValue))) syncEarly();
 });
 api.alarms.onAlarm.addListener(async () => {
   await sync();

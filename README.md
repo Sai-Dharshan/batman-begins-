@@ -83,6 +83,7 @@ npm run run:firefox
 | `src/content.js` | Follows the decision order on each page |
 | `src/native-dark.js` | Finds a site's own dark mode, turns it on, checks it, undoes it |
 | `src/convert.js` | Converts the light parts of a page |
+| `src/early.js` | Makes sites converted before dark from the first paint. The build writes one copy per theme |
 | `src/page.js` | Makes `matchMedia` report dark, in the page's own context |
 | `src/sheets.js` | Reads the page's stylesheets |
 | `src/colour.js`, `src/themes.js` | Colour maths and themes |

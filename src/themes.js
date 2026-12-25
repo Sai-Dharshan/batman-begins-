@@ -37,6 +37,13 @@
     return { name: 'Custom', background: css(bg), raised: css(raised), text: css(fg), muted: css(muted), lines: css(mix(bg, fg, 0.2)) };
   };
 
+  // Makes a whole page dark at once, without looking at it. Only for the moment
+  // before the page can be converted properly.
+  BR.coverRules = (p) => [
+    `html,body{background:${p.background}!important;color:${p.text}!important}`,
+    `body *:not(img,video,canvas,svg,svg *,picture,iframe){background-color:transparent!important;background-image:none!important;color:${p.text}!important;border-color:${p.lines}!important}`,
+  ];
+
   // The full palette for the current settings, including the user's lines colour.
   BR.palette = (settings) => {
     const useCustom = settings.theme === 'custom' && !BR.customProblem(settings.custom);

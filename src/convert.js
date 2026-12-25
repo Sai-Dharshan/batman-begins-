@@ -21,7 +21,8 @@
   const COLOURED = 0.08; // OKLCH chroma of a "brand" background
   const TEXT_CONTRAST = 4.5;
   const HOVER_BLUE = '#6ea8fe';
-  const FRAME_BUDGET = 12; // ms of work per frame after the first pass
+  const FRAME_BUDGET = 12; // ms of work per frame once the page has loaded
+  const LOADING_BUDGET = 60; // and while it loads, when unfinished work would show as a white flash
 
   const ATTR = { self: 'data-br', before: 'data-br-b', after: 'data-br-a', letter: 'data-br-f', zone: 'data-br-c', link: 'data-br-l' };
   const ALL_ATTRS = Object.values(ATTR);
@@ -278,7 +279,7 @@
     scan(root, info);
     writeSheet(root);
     refetch(root);
-    queue(root === document ? document.documentElement : root.host, true);
+    queue(root === document ? document.documentElement : root.host, document.readyState !== 'loading');
   }
 
   // ---------- contexts ----------
@@ -355,13 +356,18 @@
   const isCovering = (s) => /cover|contain|100%/.test(s.backgroundSize) || /^repeat(?: repeat)?$/.test(s.backgroundRepeat);
   const wallpapers = new WeakMap(); // element -> { image, light }
   let undecided = new Set(); // wallpapers with no text on them yet
+  let assumeLight = false; // what this site's wallpaper turned out to be last time
+  let foundLight = false;
+
+  // Fills the window, or is the unfinished end of a page that is still arriving.
+  const fillsWindow = (el, w, h) => w >= innerWidth * 0.95 && (h >= innerHeight * 0.9 || (document.readyState === 'loading' && !el.nextElementSibling));
 
   // A picture behind the whole page, rather than one that is part of the content.
   function isWallpaper(el, m, pseudo) {
     if (!m.hasImage) return false;
     if (!pseudo && (el === document.documentElement || el === document.body)) return isTiled(m.s) || isCovering(m.s);
     const { w, h } = sizeOf(el, m, pseudo);
-    return isTiled(m.s) && w >= innerWidth * 0.95 && h >= innerHeight * 0.9;
+    return isTiled(m.s) && fillsWindow(el, w, h);
   }
 
   // We can't see the picture's colours without downloading it again, but the text
@@ -389,10 +395,11 @@
     }
     if (!all) {
       undecided.add(el);
-      return false;
+      return m.bg.a ? isLight(blend(m.bg, WHITE)) : assumeLight;
     }
     undecided.delete(el);
     const light = dark * 2 > all;
+    foundLight ||= light;
     wallpapers.set(el, { image: m.image, light });
     return light;
   }
@@ -477,7 +484,7 @@
     else if (!p.conv) ctx.level = w * h >= innerWidth * innerHeight * 0.45 ? 'background' : 'raised';
     else if (difference(vis, p.orig) >= 0.8) ctx.level = p.level === 'raised' ? 'background' : 'raised';
     // A wrapper that fills the window is the page itself, not a card on it.
-    if (!pseudo && ctx.level === 'raised' && w >= innerWidth * 0.95 && h >= innerHeight * 0.9) ctx.level = 'background';
+    if (!pseudo && ctx.level === 'raised' && fillsWindow(el, w, h)) ctx.level = 'background';
     const target = ctx.level === 'raised' ? pal.raised : pal.background;
     const alpha = !root && !m.gradient && isLight({ ...colour, a: 1 }) ? colour.a : 1;
     Object.assign(ctx, { orig: vis, now: blend({ ...target, a: alpha }, p.now), conv: true, img: false });
@@ -861,9 +868,11 @@
   function* everything(list) {
     for (const el of list) if (el.isConnected) yield* walk(el);
   }
+  let working = false;
   function work() {
     ticking = false;
-    if (!on) return;
+    if (!on || working) return;
+    working = true;
     const was = didConvert;
     if (!current) {
       const list = [...pending].filter((el) => {
@@ -871,12 +880,16 @@
         return true;
       });
       pending.clear();
-      if (!list.length) return;
+      if (!list.length) {
+        working = false;
+        return;
+      }
       stamp++;
       current = everything(list);
     }
-    if (run(current, FRAME_BUDGET)) current = null;
+    if (run(current, document.readyState === 'complete' ? FRAME_BUDGET : LOADING_BUDGET)) current = null;
     for (const [root, info] of roots) if (root !== document && !root.host.isConnected) dropRoot(root, info);
+    working = false;
     if (was !== didConvert) onChange();
     if (current || pending.size) tick();
   }
@@ -914,6 +927,9 @@
       }
     }
     if (sheets) sheetsChanged(root);
+    // While the page arrives, convert each piece the moment it is added. Waiting
+    // for the next frame can be one frame too late.
+    if (document.readyState === 'loading' && pending.size) work();
   }
 
   // Things that can change without the page's own elements changing: custom elements
@@ -947,6 +963,8 @@
       onChange = options.onChange ?? (() => {});
       records = new WeakMap();
       undecided = new Set();
+      assumeLight = !!options.lightWallpaper;
+      foundLight = false;
       ruleIds = new Map();
       ruleList = [];
       roots = new Map();
@@ -966,6 +984,13 @@
       if (!run(current, options.budget ?? 150)) tick();
       else current = null;
       timers = [500, 1500, 4000, 10000].map((ms) => setTimeout(lookAgain, ms));
+    },
+    // Sizes and wallpapers judged while the page was arriving can be wrong. Look again.
+    recheck() {
+      if (on) queue(document.documentElement);
+    },
+    get lightWallpaper() {
+      return foundLight;
     },
     // Whether anything light was found and converted.
     get changed() {
@@ -993,7 +1018,7 @@
     // Take every trace of us out of a document or shadow root.
     clean(root) {
       for (const el of root.querySelectorAll(ALL_ATTRS.map((a) => `[${a}]`).join())) for (const a of ALL_ATTRS) el.removeAttribute(a);
-      for (const el of root.querySelectorAll('[data-br-style]')) el.remove();
+      for (const el of root.querySelectorAll('[data-br-style]:not([data-br-cover])')) el.remove();
     },
   };
 })();

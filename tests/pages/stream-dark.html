@@ -1,0 +1,19 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Stream dark</title><!-- Arrives in slow pieces, like a busy server page. Records every painted frame. -->
+<script>
+window.frames_ = [];
+const start = performance.now();
+(function frame() {
+  requestAnimationFrame(() => {
+    const channel = new MessageChannel(); // runs just after this frame is painted
+    channel.port1.onmessage = () => {
+      const of = (e, p) => (e ? getComputedStyle(e)[p] : null);
+      const boxes = [...document.querySelectorAll('.box')];
+      frames_.push({ t: Math.round(performance.now() - start), page: of(document.documentElement, 'backgroundColor'), body: of(document.body, 'backgroundImage') + of(document.body, 'backgroundColor'), boxes: boxes.map((b) => of(b, 'backgroundColor')), text: boxes.map((b) => of(b, 'color')) });
+    };
+    channel.port2.postMessage(0);
+    if (performance.now() - start < 1800) frame();
+  });
+})();
+</script>
+<style>:root{--bg:#fff;--box:#f4f4f4;--fg:#111}@media (prefers-color-scheme: dark){:root{--bg:#101418;--box:#1b2126;--fg:#eee}}html{background:var(--bg)}.box{background:var(--box);color:var(--fg);padding:30px;margin:10px}</style></head><body>
+<div class="box">One</div><!--chunk--><div class="box">Two</div><!--chunk--><div class="box">Three</div><script src="stream.js?delay=300"></script><div class="box">Four</div><!--chunk--></body></html>

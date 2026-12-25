@@ -15,12 +15,29 @@
   let session = 0; // goes up whenever we start or stop, so old async work can give up
   let settings = null;
   let palette = '';
-  let early = null;
   let dead = false;
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const domReady = () =>
     document.readyState === 'loading' ? new Promise((r) => document.addEventListener('DOMContentLoaded', r, { once: true })) : Promise.resolve();
+  // The body exists and the stylesheets before it have arrived, which is also
+  // when the browser first paints. Most of the page may still be on its way.
+  async function styled() {
+    if (!document.body && document.readyState === 'loading') {
+      await new Promise((done) => {
+        const observer = new MutationObserver(() => {
+          if (!document.body && document.readyState === 'loading') return;
+          observer.disconnect();
+          done();
+        });
+        observer.observe(document, { childList: true, subtree: true });
+      });
+    }
+    const missing = [...document.querySelectorAll('link[rel~="stylesheet" i]')].filter((l) => !l.sheet && l.href && !l.disabled && matchMedia(l.media || 'all').matches);
+    if (!missing.length) return;
+    const arrive = (l) => new Promise((done) => ['load', 'error'].forEach((type) => l.addEventListener(type, done, { once: true })));
+    await Promise.race([Promise.all(missing.map(arrive)), wait(1500)]);
+  }
   const loaded = () => (document.readyState === 'complete' ? Promise.resolve() : new Promise((r) => window.addEventListener('load', r, { once: true })));
   const systemDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
   const send = (message) => {
@@ -39,23 +56,34 @@
   // ---------- what happened here last time ----------
 
   const seenKey = `seen:${host}`;
-  const seen = async () => (await api.storage.local.get(seenKey))[seenKey];
-  const remember = (result) => {
-    if (isTop && !api.extension?.inIncognitoContext) api.storage.local.set({ [seenKey]: { result, at: Date.now() } });
+  let last = null; // { result, at, method, lightWallpaper }
+  const remember = (result, method) => {
+    if (!isTop || api.extension?.inIncognitoContext) return;
+    const entry = { result, at: Date.now() };
+    if (method) entry.method = method;
+    if (convert.lightWallpaper) entry.lightWallpaper = true;
+    last = entry;
+    api.storage.local.set({ [seenKey]: entry });
   };
 
-  // A dark page from the first paint, on sites we converted before.
+  // Everything dark from the first paint, on sites we converted before. It only
+  // stays until the page's own styles are ready to be measured.
   function earlyDark() {
-    if (early || document.body?.childElementCount > 20) return;
-    const p = BR.palette(settings);
-    early = document.createElement('style');
+    if (document.querySelector('[data-br-cover]') || document.readyState !== 'loading') return;
+    const early = document.createElement('style');
     early.setAttribute('data-br-style', '');
+    early.setAttribute('data-br-cover', '');
     (document.head ?? document.documentElement)?.append(early);
-    early.sheet?.insertRule(`html,body{background:${p.background}!important;color:${p.text}!important}`);
+    for (const rule of BR.coverRules(BR.palette(settings))) early.sheet?.insertRule(rule);
   }
   const endEarly = () => {
-    early?.remove();
-    early = null;
+    const covers = document.querySelectorAll('[data-br-cover]'); // ours, or the one from early.js
+    if (!covers.length) return;
+    // Taking it off can start the site's own colour transitions, which would
+    // make every colour we measure next wrong. Finish the ones we caused.
+    const before = new Set(document.getAnimations());
+    for (const cover of covers) cover.remove();
+    for (const a of document.getAnimations()) if (!before.has(a) && a.transitionProperty) a.cancel();
   };
 
   // ---------- the decision ----------
@@ -67,21 +95,53 @@
     const stale = () => mine !== session || dead;
     setState('starting');
 
-    const last = await seen();
-    if (stale()) return;
-    if (last?.result === 'converted' || last?.result === 'failed') earlyDark();
-    if (native.page.state() === 'none') await send({ type: 'inject-page' });
-    await domReady();
+    // Work from what happened here last time, so the page is dark from the start.
+    const skip = last?.result === 'failed' && Date.now() - last.at < FAILED_FOR;
+    const convertNow = last?.result === 'converted' || skip;
+    if (convertNow || (last?.result === 'native' && !systemDark())) earlyDark();
+    if (!convertNow && native.page.state() === 'none') await send({ type: 'inject-page' });
+    await styled();
     if (stale()) return;
     if (!document.body || !/html|text\//.test(document.contentType)) {
       endEarly();
       return setState(/^(image|video|audio)\//.test(document.contentType) ? 'already-dark' : 'unsupported');
     }
-    await Promise.race([BR.sheets.load(document), wait(800)]);
+    const arriving = document.readyState === 'loading';
+    const readSheets = () => Promise.race([BR.sheets.load(document), wait(800)]);
+    if (!convertNow) await readSheets();
     if (stale()) return;
-
     endEarly();
-    const signs = native.detect();
+
+    let signs = convertNow ? null : native.detect();
+    const known = last?.result === 'native' && !systemDark() && native.knownMethod(last.method, signs);
+    if (known) {
+      native.page.engage();
+      known();
+      await domReady();
+      if (await settles(stale)) return keepNative(mine, stale, last.method);
+      if (stale()) return;
+      native.undo();
+    } else if (convertNow || (!signs.strong && !signs.candidates.length && arriving && native.page.state() !== 'consulted')) {
+      startConvert();
+      await domReady();
+      await readSheets(); // more may have come with the rest of the page
+      if (stale()) return;
+      signs = native.detect();
+      if (skip || (!signs.strong && !signs.weak)) {
+        if (arriving) convert.recheck();
+        await wait(300);
+        if (stale()) return;
+        if (!skip) remember('converted');
+        return skip ? undefined : checkLater(mine, stale);
+      }
+      convert.stop(); // it has a dark mode after all
+    } else {
+      await domReady();
+      await readSheets();
+      if (stale()) return;
+      signs = native.detect();
+    }
+
     const asked = native.page.state() === 'consulted';
     if (native.look().dark && (signs.scheme || native.saysDark(signs) || (signs.strong && systemDark()) || (signs.strong && asked))) {
       const ours = !systemDark() && (asked || !!(await native.readRecord()));
@@ -92,16 +152,20 @@
       return;
     }
 
-    const skip = last?.result === 'failed' && Date.now() - last.at < FAILED_FOR;
-    if ((signs.strong || signs.weak) && !skip) {
-      if (await tryNative(signs, stale)) return keepNative(mine, stale);
+    if (signs.strong || signs.weak) {
+      const method = await tryNative(signs, stale);
+      if (method) return keepNative(mine, stale, method);
       if (stale()) return;
+      startConvert();
+      return remember('failed');
     }
     startConvert();
-    remember(skip || signs.strong || signs.weak ? 'failed' : 'converted');
+    remember('converted');
+    return checkLater(mine, stale);
+  }
 
-    // Pages built by scripts may only show their dark mode once they have loaded.
-    if (signs.strong || signs.weak) return;
+  // Pages built by scripts may only show their dark mode once they have loaded.
+  async function checkLater(mine, stale) {
     await loaded();
     await wait(1000);
     if (stale()) return;
@@ -109,7 +173,8 @@
     if (!now.strong && !now.weak) return;
     convert.stop();
     if (native.look().dark && (now.scheme || native.saysDark(now))) return setState('already-dark');
-    if (await tryNative(now, stale)) return keepNative(mine, stale);
+    const method = await tryNative(now, stale);
+    if (method) return keepNative(mine, stale, method);
     if (stale()) return;
     startConvert();
     remember('failed');
@@ -118,7 +183,7 @@
   function startConvert(frame = false) {
     native.page.release();
     palette = JSON.stringify(BR.palette(settings));
-    convert.start(BR.palette(settings), { frame, onChange: () => setState(outcome()) });
+    convert.start(BR.palette(settings), { frame, lightWallpaper: last?.lightWallpaper, onChange: () => setState(outcome()) });
     setState(frame ? 'converted' : outcome());
   }
   const outcome = () => (convert.changed ? 'converted' : 'nothing-light');
@@ -127,26 +192,33 @@
     const { dark, readable } = native.look();
     return dark && readable;
   };
-  // Turn the site's dark mode on. False means it didn't work and everything was put back.
+  // Give a dark mode that was just turned on a moment to take effect.
+  async function settles(stale) {
+    for (const ms of [350, 400]) {
+      await wait(ms);
+      if (stale()) return false; // whoever stopped us has undone it
+      if (works()) return true;
+    }
+    return false;
+  }
+  // Turn the site's dark mode on. Returns the way that worked, or null when none
+  // did and everything was put back.
   async function tryNative(signs, stale) {
-    for (const turnOn of native.methods(signs)) {
+    for (const { name, turnOn } of native.methods(signs)) {
       native.page.engage();
       turnOn();
-      for (const ms of [350, 400]) {
-        await wait(ms);
-        if (stale()) return false; // whoever stopped us has undone it
-        if (works()) return true;
-      }
+      if (await settles(stale)) return name;
+      if (stale()) return null;
       native.undo();
     }
     native.page.release();
     await wait(50);
-    return false;
+    return null;
   }
 
-  async function keepNative(mine, stale) {
+  async function keepNative(mine, stale, method) {
     setState('native');
-    remember('native');
+    remember('native', method);
     watchChoice(mine);
     if (document.readyState === 'complete') return;
     // Check once more when everything has arrived.
@@ -244,9 +316,9 @@
     running = goal;
     const mine = ++session;
     const stale = () => mine !== session || dead;
-    await domReady();
-    if (stale() || !document.body) return;
     settings ??= await BR.getSettings();
+    await (goal === 'converted' ? styled() : domReady());
+    if (stale() || !document.body) return;
     if (goal === 'converted') return startConvert(true);
     await Promise.race([BR.sheets.load(document), wait(800)]);
     if (stale()) return;
@@ -260,13 +332,16 @@
 
   async function evaluate() {
     if (dead) return;
-    settings = await BR.getSettings();
+    // One read for both, because every millisecond here is a white one.
+    const stored = await api.storage.local.get([...Object.keys(BR.DEFAULTS), seenKey]);
+    last = stored[seenKey] ?? null;
+    settings = { ...BR.DEFAULTS, ...stored };
     if (convert.active) {
       const next = JSON.stringify(BR.palette(settings));
       if (next !== palette && (!isTop || BR.gate(settings, host) === 'run')) {
         convert.stop();
         palette = next;
-        convert.start(BR.palette(settings), { frame: !isTop, budget: 1000, onChange: () => setState(outcome()) });
+        convert.start(BR.palette(settings), { frame: !isTop, budget: 1000, lightWallpaper: last?.lightWallpaper, onChange: () => setState(outcome()) });
       }
     }
     if (!isTop) return;

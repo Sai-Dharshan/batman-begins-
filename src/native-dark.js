@@ -410,12 +410,18 @@
     look,
     savedSwitches,
     readRecord,
-    // The ways to try, in order. Each is a function that turns dark mode on.
+    // The ways to try, in order: { name, turnOn }.
     methods(signs) {
       const out = [];
-      if (signs.strong) out.push(followSystem);
-      if (signs.weak) out.push(() => savedSwitch(signs.candidates[0]));
+      if (signs.strong) out.push({ name: 'system', turnOn: followSystem });
+      if (signs.weak) out.push({ name: 'switch', turnOn: () => savedSwitch(signs.candidates[0]) });
       return out;
+    },
+    // The way that worked on this site last time, if the page still has it.
+    knownMethod(name, signs) {
+      if (name === 'system' && signs.strong) return followSystem;
+      if (name === 'switch' && signs.candidates.length) return () => savedSwitch(signs.candidates[0]);
+      return null;
     },
     undo: undoAll,
     // Put back values that an earlier page load changed. True if any were.

@@ -103,7 +103,7 @@ test('no white flash on a site converted before, and none of our dark on other s
   await go('flash.html', 900);
   await go('flash.html', 900);
   const seen = await page.evaluate(() => window.seen);
-  assert.ok(seen.filter((c) => c === 'rgba(0, 0, 0, 0)').length <= 1, seen.join(' '));
+  assert.ok(seen.filter((c) => c === 'rgba(0, 0, 0, 0)').length === 0, seen.join(' '));
   assert.equal(seen.at(-1), 'rgb(24, 24, 24)');
   await h.set({ whitelist: ['flash.test'] });
   await go('flash.html', 900);
