@@ -59,7 +59,7 @@
   const seenKey = `seen:${host}`;
   let last = null; // { result, at, method, lightWallpaper, unchanged }
   const remember = (result, method) => {
-    if (!isTop || api.extension?.inIncognitoContext) return;
+    if (!isTop || !host || BR.isPrivate) return; // a blank tab has no host
     const entry = { result, at: Date.now() };
     if (method) entry.method = method;
     if (convert.lightWallpaper) entry.lightWallpaper = true;
@@ -277,6 +277,20 @@
     remember('failed');
   }
 
+  // In a private window the choice lasts only as long as the tab.
+  const LIGHT_HERE = 'br-light-chosen';
+  const lightHere = () => {
+    try {
+      return BR.isPrivate && sessionStorage.getItem(LIGHT_HERE) !== null;
+    } catch {
+      return false; // storage is blocked here
+    }
+  };
+  const gateNow = () => {
+    const gate = BR.gate(settings, host);
+    return gate === 'run' && lightHere() ? 'light-chosen' : gate;
+  };
+
   // ---------- noticing that the user switched the site back to light ----------
 
   let unwatch = () => {};
@@ -287,6 +301,14 @@
     let checking = 0;
     const input = (e) => e.isTrusted && (touched = Date.now());
     const chooseLight = async () => {
+      if (BR.isPrivate) {
+        try {
+          sessionStorage.setItem(LIGHT_HERE, '');
+        } catch {
+          // Storage is blocked here, so it can only be left alone until the next page.
+        }
+        return stop('light-chosen');
+      }
       const { lightChosen } = await BR.getSettings();
       if (!lightChosen.includes(host)) await BR.setSettings({ lightChosen: [...lightChosen, host] });
     };
@@ -380,14 +402,14 @@
     adjust();
     if (convert.active) {
       const next = JSON.stringify(BR.palette(settings));
-      if (next !== palette && (!isTop || BR.gate(settings, host) === 'run')) {
+      if (next !== palette && (!isTop || gateNow() === 'run')) {
         convert.stop();
         palette = next;
         convert.start(BR.palette(settings), { frame: !isTop, budget: 1000, lightWallpaper: last?.lightWallpaper, onChange: () => setState(outcome()) });
       }
     }
     if (!isTop) return;
-    const gate = BR.gate(settings, host);
+    const gate = gateNow();
     if (gate === 'run') {
       if (!running) start();
     } else if (state !== gate) stop(gate);
@@ -416,6 +438,10 @@
     if (dead) return;
     if (message.type === 'status' && isTop) reply({ state, host, reload });
     else if (message.type === 'evaluate') evaluate();
+    else if (message.type === 'dark-again' && isTop) {
+      if (lightHere()) sessionStorage.removeItem(LIGHT_HERE);
+      evaluate();
+    }
     else if (message.type === 'follow' && !isTop) follow(message.state);
   });
   document.addEventListener('visibilitychange', () => !document.hidden && settings?.mode === 'auto' && evaluate());

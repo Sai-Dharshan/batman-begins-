@@ -3,6 +3,9 @@
   const BR = (globalThis.BR ??= {});
   const api = (BR.api = globalThis.browser ?? globalThis.chrome);
 
+  // Nothing about a site may be saved from a private window.
+  BR.isPrivate = !!api.extension?.inIncognitoContext;
+
   BR.DEFAULTS = {
     mode: 'on', // 'off' | 'auto' | 'on'
     autoStart: '19:00',

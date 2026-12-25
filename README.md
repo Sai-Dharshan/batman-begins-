@@ -1,4 +1,4 @@
-# batman rises!
+# Noctule
 
 A dark-mode extension for Chrome and Firefox by Sai Dharshan. It changes as little as possible:
 
@@ -10,17 +10,13 @@ The full brief is in [SPEC.md](SPEC.md).
 
 ## Build
 
-You need Node 22 or newer.
-
-```bash
-npm install
-```
+You need Node 22 or newer, on Linux, macOS or Windows. Building uses no other packages, so there is nothing to install.
 
 ```bash
 npm run build
 ```
 
-This writes `dist/chrome` and `dist/firefox`. `npm run zip` also packs a zip of each into `dist/` (it needs the `zip` command).
+This writes `dist/chrome` and `dist/firefox`. `npm run zip` also packs both for the stores, plus the source code that Mozilla asks for (it needs the `zip` command). The code is not minified. The build only fills in the name, version and theme colours.
 
 ## Install in Chrome
 
@@ -55,15 +51,20 @@ If you switch a site back to light with its own control, the extension leaves th
 
 ## Privacy
 
-No analytics, accounts or remote code. Everything is kept in the browser's local extension storage:
+The full policy is in [PRIVACY.md](PRIVACY.md). No analytics, accounts or remote code. Everything is kept in the browser's local extension storage:
 
 - your settings
 - which sites were converted, so they can start dark without a white flash (forgotten after three months without a visit, and never saved from private windows)
+- which sites you switched back to light yourself
 - any theme value it changed in a site's own storage, so it can be put back
 
 The only requests it makes are for stylesheets the current page already uses, sent without cookies.
 
 ## Develop
+
+```bash
+npm install
+```
 
 ```bash
 npm test

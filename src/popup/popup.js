@@ -21,10 +21,18 @@ async function page() {
   return api.tabs.sendMessage(tab.id, { type: 'status' }, { frameId: 0 }).catch(() => null);
 }
 
-// While a slider moves, the saved value lags behind it and must not pull it back.
-const sliders = [$('brightness'), $('contrast')];
-let moves = 0;
+// Until a change is saved, the stored settings lag behind the controls. Drawing
+// from them then would flip a switch back or pull a slider away from the pointer.
+let changes = 0;
 let saving = 0;
+async function save(change) {
+  changes++;
+  saving++;
+  await change().finally(() => saving--);
+  draw();
+}
+
+const sliders = [$('brightness'), $('contrast')];
 function drawSliders(settings) {
   for (const slider of sliders) {
     slider.value = settings[slider.id];
@@ -38,21 +46,19 @@ function showValue(slider) {
 }
 for (const slider of sliders) {
   Object.assign(slider, BR.ADJUST);
-  slider.addEventListener('input', async () => {
-    moves++;
-    saving++;
+  slider.addEventListener('input', () => {
     showValue(slider);
-    await BR.setSettings({ [slider.id]: Number(slider.value) }).finally(() => saving--);
-    draw();
+    save(() => BR.setSettings({ [slider.id]: Number(slider.value) }));
   });
 }
-$('adjust-reset').addEventListener('click', () => BR.setSettings({ brightness: 100, contrast: 100 }));
+$('adjust-reset').addEventListener('click', () => save(() => BR.setSettings({ brightness: 100, contrast: 100 })));
 
 async function draw() {
-  const before = moves;
+  const before = changes;
   const settings = await BR.getSettings();
-  if (before === moves && !saving) drawSliders(settings);
   const now = await page();
+  if (before !== changes || saving) return; // out of date already, and save() draws again
+  drawSliders(settings);
   ui.paint(settings);
   ui.themePicker($('themes'), settings);
   $('mode').querySelector(`[value="${settings.mode}"]`).checked = true;
@@ -72,13 +78,17 @@ async function draw() {
   $('host').textContent = entries.length && !entries.includes(host) ? `${host} (covered by ${entries[0]})` : (host ?? '');
 }
 
-$('mode').addEventListener('change', (e) => BR.setSettings({ mode: e.target.value }));
-$('whitelist').addEventListener('change', async (e) => {
-  const { whitelist } = await BR.getSettings();
-  const rest = whitelist.filter((entry) => !BR.covers(entry, host));
-  await BR.setSettings({ whitelist: e.target.checked ? [...rest, host] : rest });
-});
+$('mode').addEventListener('change', (e) => save(() => BR.setSettings({ mode: e.target.value })));
+$('whitelist').addEventListener('change', (e) =>
+  save(async () => {
+    const add = e.target.checked;
+    const { whitelist } = await BR.getSettings();
+    const rest = whitelist.filter((entry) => !BR.covers(entry, host));
+    await BR.setSettings({ whitelist: add ? [...rest, host] : rest });
+  }),
+);
 $('again').addEventListener('click', async () => {
+  api.tabs.sendMessage(tab.id, { type: 'dark-again' }, { frameId: 0 }).catch(() => {});
   const { lightChosen } = await BR.getSettings();
   await BR.setSettings({ lightChosen: lightChosen.filter((h) => h !== host) });
 });

@@ -8,6 +8,7 @@ const info = JSON.parse(fs.readFileSync(path.join(root, 'extension.json'), 'utf8
 require(path.join(root, 'src', 'colour.js'));
 require(path.join(root, 'src', 'themes.js'));
 const { THEMES, coverRules } = globalThis.BR;
+const slug = info.name.toLowerCase().replace(/[^a-z\d]+/g, '-');
 const tokens = {
   __NAME__: info.name,
   __VERSION__: info.version,
@@ -42,10 +43,17 @@ for (const browser of ['chrome', 'firefox']) {
   const manifest = JSON.parse(fill(fs.readFileSync(path.join(root, 'manifests', `${browser}.json`), 'utf8')));
   fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
   if (process.argv.includes('--zip')) {
-    const zip = path.join(root, 'dist', `batman-rises-${info.version}-${browser}.zip`);
+    const zip = path.join(root, 'dist', `${slug}-${info.version}-${browser}.zip`);
     fs.rmSync(zip, { force: true });
     execFileSync('zip', ['-qr', '-X', zip, '.'], { cwd: out });
     console.log('packed', path.relative(root, zip));
   }
   console.log('built', path.relative(root, out));
+}
+// Mozilla rebuilds the extension from this, because the build fills in names and theme colours.
+if (process.argv.includes('--zip')) {
+  const zip = path.join(root, 'dist', `${slug}-${info.version}-source.zip`);
+  fs.rmSync(zip, { force: true });
+  execFileSync('zip', ['-qr', '-X', zip, 'README.md', 'PRIVACY.md', 'extension.json', 'package.json', 'package-lock.json', 'src', 'manifests', 'scripts', 'tests'], { cwd: root });
+  console.log('packed', path.relative(root, zip));
 }

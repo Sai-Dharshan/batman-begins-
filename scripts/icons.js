@@ -7,8 +7,10 @@ const { chromium } = require('playwright');
   const svg = fs.readFileSync(path.join(dir, 'icon.svg'), 'utf8');
   const browser = await chromium.launch();
   for (const size of [16, 32, 48, 128]) {
+    // The stores want the 128 px icon to have a 16 px clear border.
+    const drawn = size === 128 ? 102.4 : size;
     const page = await browser.newPage({ viewport: { width: size, height: size } });
-    await page.setContent(`<style>*{margin:0}svg{display:block;width:${size}px}</style>${svg}`);
+    await page.setContent(`<style>*{margin:0}body{display:grid;place-items:center;height:${size}px}svg{display:block;width:${drawn}px}</style>${svg}`);
     await page.screenshot({ path: path.join(dir, `${size}.png`), omitBackground: true });
   }
   await browser.close();

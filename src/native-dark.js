@@ -355,7 +355,19 @@
   }
 
   const recordKey = `undo:${location.origin}`;
-  const readRecord = async () => (await BR.api.storage.local.get(recordKey))[recordKey] ?? null;
+  // Private windows keep this in the tab instead, so that nothing outlives them.
+  const records = BR.isPrivate
+    ? {
+        read: async () => JSON.parse(sessionStorage.getItem('br-changed') ?? 'null'),
+        write: async (record) => sessionStorage.setItem('br-changed', JSON.stringify(record)),
+        clear: async () => sessionStorage.removeItem('br-changed'),
+      }
+    : {
+        read: async () => (await BR.api.storage.local.get(recordKey))[recordKey] ?? null,
+        write: (record) => BR.api.storage.local.set({ [recordKey]: record }),
+        clear: () => BR.api.storage.local.remove(recordKey),
+      };
+  const readRecord = () => records.read().catch(() => null);
 
   function savedSwitch(candidate) {
     const el = rootFor(candidate);
@@ -383,8 +395,8 @@
     }
     if (saved.length) {
       // Kept so the value can be put back even after this page is gone.
-      BR.api.storage.local.set({ [recordKey]: Object.fromEntries(saved.map(({ key, from, to }) => [key, { from, to }])) });
-      undo.push(() => BR.api.storage.local.remove(recordKey));
+      records.write(Object.fromEntries(saved.map(({ key, from, to }) => [key, { from, to }])));
+      undo.push(() => records.clear());
     }
   }
 
@@ -438,7 +450,7 @@
       } catch {
         // Storage is blocked here.
       }
-      await BR.api.storage.local.remove(recordKey);
+      await records.clear();
       return changed;
     },
   };
