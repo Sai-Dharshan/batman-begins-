@@ -1018,7 +1018,7 @@
     // Take every trace of us out of a document or shadow root.
     clean(root) {
       for (const el of root.querySelectorAll(ALL_ATTRS.map((a) => `[${a}]`).join())) for (const a of ALL_ATTRS) el.removeAttribute(a);
-      for (const el of root.querySelectorAll('[data-br-style]:not([data-br-cover])')) el.remove();
+      for (const el of root.querySelectorAll('[data-br-style]:not([data-br-cover], [data-br-adjust])')) el.remove();
     },
   };
 })();

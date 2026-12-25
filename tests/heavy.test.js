@@ -8,7 +8,8 @@ before(async () => {
   page = await h.context.newPage();
 });
 after(async () => { await h?.close(); });
-test('a heavy page with endless scrolling stays smooth', async (t) => {
+for (const brightness of [100, 80]) test(`a heavy page with endless scrolling stays smooth at ${brightness}% brightness`, async (t) => {
+  await h.set({ brightness });
   await page.goto(h.url('late.html', 'heavy.test'));
   await page.waitForTimeout(200);
   const result = await page.evaluate(async () => {

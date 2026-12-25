@@ -50,18 +50,20 @@
 
   function setState(next) {
     state = next;
+    adjust();
     if (isTop) send({ type: 'top-state', state });
   }
 
   // ---------- what happened here last time ----------
 
   const seenKey = `seen:${host}`;
-  let last = null; // { result, at, method, lightWallpaper }
+  let last = null; // { result, at, method, lightWallpaper, unchanged }
   const remember = (result, method) => {
     if (!isTop || api.extension?.inIncognitoContext) return;
     const entry = { result, at: Date.now() };
     if (method) entry.method = method;
     if (convert.lightWallpaper) entry.lightWallpaper = true;
+    if (state === 'nothing-light') entry.unchanged = true;
     last = entry;
     api.storage.local.set({ [seenKey]: entry });
   };
@@ -85,6 +87,45 @@
     for (const cover of covers) cover.remove();
     for (const a of document.getAnimations()) if (!before.has(a) && a.transitionProperty) a.cancel();
   };
+
+  // ---------- brightness and contrast ----------
+
+  let adjuster = null; // our <style>
+  let siteFilter = ''; // a filter the site itself puts on the page, which has to stay
+  let adjusted = '';
+  // Only pages we change are adjusted. While that isn't known yet, go by last
+  // time, so the brightness doesn't jump on every page.
+  const adjusts = () => {
+    if (state === 'converted' || state === 'native') return true;
+    if (state !== 'starting' && !(state === 'nothing-light' && document.readyState === 'loading')) return false;
+    return !!running && !!last && !last.unchanged && !(last.result === 'native' && systemDark());
+  };
+  // A filter on the whole page covers its images and frames too, so only the top
+  // page needs one. It costs nothing at 100%, because then there is no filter.
+  function adjust(again = false) {
+    if (!isTop) return;
+    const filter = settings && !dead && adjusts() ? BR.adjustment(settings) : '';
+    if (filter === adjusted && !again) return;
+    adjusted = filter;
+    if (!filter || again) {
+      adjuster?.remove();
+      adjuster = null;
+    }
+    if (!filter) return;
+    if (!adjuster) {
+      const own = getComputedStyle(document.documentElement).filter;
+      siteFilter = own && own !== 'none' ? `${own} ` : '';
+      adjuster = document.createElement('style');
+      adjuster.setAttribute('data-br-style', '');
+      adjuster.setAttribute('data-br-adjust', '');
+      (document.head ?? document.documentElement).append(adjuster);
+    }
+    const { sheet } = adjuster;
+    while (sheet?.cssRules.length) sheet.deleteRule(0);
+    sheet?.insertRule(`html:not(#br#br){filter:${siteFilter}${filter}!important}`);
+    // Chrome draws open dialogs and popovers outside the page's filter. Firefox doesn't.
+    sheet?.insertRule(`@supports not (-moz-appearance:none){dialog:modal:not(#br#br),:popover-open:not(#br#br){filter:${filter}!important}}`);
+  }
 
   // ---------- the decision ----------
 
@@ -336,6 +377,7 @@
     const stored = await api.storage.local.get([...Object.keys(BR.DEFAULTS), seenKey]);
     last = stored[seenKey] ?? null;
     settings = { ...BR.DEFAULTS, ...stored };
+    adjust();
     if (convert.active) {
       const next = JSON.stringify(BR.palette(settings));
       if (next !== palette && (!isTop || BR.gate(settings, host) === 'run')) {
@@ -354,6 +396,7 @@
   // If an older copy of this script is still here after an update, retire it.
   document.dispatchEvent(new CustomEvent('br:shutdown'));
   convert.clean(document);
+  document.querySelector('[data-br-adjust]')?.remove();
   document.addEventListener('br:shutdown', () => {
     session++;
     dead = true;
@@ -361,7 +404,10 @@
     endEarly();
     convert.stop();
     native.undo();
+    adjust();
   });
+  // The site's own styles have arrived by now, and with them any filter of its own.
+  document.addEventListener('DOMContentLoaded', () => adjust(true));
 
   api.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && Object.keys(changes).some((k) => k in BR.DEFAULTS)) evaluate();

@@ -80,3 +80,17 @@ test('auto hours, including ranges that cross midnight', () => {
   assert.equal(BR.nextBoundary('19:00', '07:00', at(12)), at(19).getTime());
   assert.equal(BR.nextBoundary('19:00', '07:00', at(23)), new Date(2026, 0, 16, 7).getTime());
 });
+
+test('brightness and contrast settings become a filter that keeps text readable', () => {
+  assert.equal(BR.adjustment(BR.DEFAULTS), '');
+  assert.equal(BR.adjustment({ brightness: 80, contrast: 110 }), 'contrast(110%) brightness(80%)');
+  assert.equal(BR.adjustment({ brightness: 5, contrast: 'x' }), 'brightness(60%)');
+  const { min, max } = BR.ADJUST;
+  const seen = (c, brightness, contrast) => Object.fromEntries(['r', 'g', 'b'].map((k) => [k, Math.min(255, Math.max(0, ((c[k] / 255 - 0.5) * contrast + 0.5) * brightness * 255))]));
+  for (const [id, t] of Object.entries(BR.THEMES)) {
+    for (const [b, c] of [[min, 100], [max, 100], [100, min], [100, max]]) {
+      const [text, raised] = [t.text, t.raised].map((x) => seen(C.parse(x), b / 100, c / 100));
+      assert.ok(C.contrast(text, raised) >= 4.5, `${id} at ${b}/${c}`);
+    }
+  }
+});

@@ -21,8 +21,37 @@ async function page() {
   return api.tabs.sendMessage(tab.id, { type: 'status' }, { frameId: 0 }).catch(() => null);
 }
 
+// While a slider moves, the saved value lags behind it and must not pull it back.
+const sliders = [$('brightness'), $('contrast')];
+let moves = 0;
+let saving = 0;
+function drawSliders(settings) {
+  for (const slider of sliders) {
+    slider.value = settings[slider.id];
+    showValue(slider);
+  }
+  $('adjust-reset').disabled = !BR.adjustment(settings);
+}
+function showValue(slider) {
+  slider.nextElementSibling.value = `${slider.value}%`;
+  slider.setAttribute('aria-valuetext', `${slider.value}%`);
+}
+for (const slider of sliders) {
+  Object.assign(slider, BR.ADJUST);
+  slider.addEventListener('input', async () => {
+    moves++;
+    saving++;
+    showValue(slider);
+    await BR.setSettings({ [slider.id]: Number(slider.value) }).finally(() => saving--);
+    draw();
+  });
+}
+$('adjust-reset').addEventListener('click', () => BR.setSettings({ brightness: 100, contrast: 100 }));
+
 async function draw() {
+  const before = moves;
   const settings = await BR.getSettings();
+  if (before === moves && !saving) drawSliders(settings);
   const now = await page();
   ui.paint(settings);
   ui.themePicker($('themes'), settings);

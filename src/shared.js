@@ -11,7 +11,18 @@
     theme: 'charcoal',
     custom: { background: '#181818', text: '#e4e4e4' },
     lines: null, // null = the theme's own Lines colour
+    brightness: 100, // percent, for the pages we change
+    contrast: 100,
     lightChosen: [], // sites the user switched back to light with the site's own control
+  };
+
+  // Within these limits, either slider alone keeps main text at 4.5:1 in every theme.
+  BR.ADJUST = { min: 60, max: 140, step: 5 };
+  // The CSS filter for the brightness and contrast settings, or '' when neither is changed.
+  BR.adjustment = (settings) => {
+    const [brightness, contrast] = [settings.brightness, settings.contrast].map((v) => Math.min(BR.ADJUST.max, Math.max(BR.ADJUST.min, Number(v) || 100)));
+    // Contrast first, so that brightness evenly dims the finished picture.
+    return [contrast !== 100 && `contrast(${contrast}%)`, brightness !== 100 && `brightness(${brightness}%)`].filter(Boolean).join(' ');
   };
 
   BR.getSettings = async () => ({ ...BR.DEFAULTS, ...(await api.storage.local.get(Object.keys(BR.DEFAULTS))) });

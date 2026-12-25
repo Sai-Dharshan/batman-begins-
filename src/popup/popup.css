@@ -6,3 +6,14 @@ h1 { font-size: 16px; font-weight: 650; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-block: 1px solid var(--lines); }
 .row > div { min-width: 0; }
 #host { color: var(--muted); overflow-wrap: anywhere; }
+.sliders { display: grid; grid-template-columns: auto 1fr 5ch; align-items: center; gap: 10px 12px; }
+.sliders input { width: 100%; margin: 0; accent-color: var(--text); cursor: pointer; }
+.sliders output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sliders button { grid-column: 1 / -1; }
+/* Firefox draws both sides of its own slider light, so the filled part doesn't show. */
+@supports (-moz-appearance: none) {
+  .sliders input { appearance: none; height: 16px; background: none; border-radius: 8px; }
+  .sliders ::-moz-range-track { height: 6px; border-radius: 3px; background: var(--lines); }
+  .sliders ::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--text); }
+  .sliders ::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--text); }
+}

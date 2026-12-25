@@ -46,6 +46,7 @@ The toolbar button opens a popup with:
 - **Off / Auto / On.** Auto runs between set hours, 19:00 to 07:00 unless you change them.
 - **What happened on this page.**
 - **Theme**, for converted pages. Sites using their own dark mode keep their own colours.
+- **Brightness** and **Contrast**, from 60% to 140%, for every page the extension changes, images included. That covers converted pages and sites whose own dark mode it turned on. Pages it leaves alone are not adjusted.
 - **Whitelist this site?** Whitelisted sites are never touched.
 
 Settings has the whitelist, the Auto hours, a custom theme and the colour of lines and scrollbars.
